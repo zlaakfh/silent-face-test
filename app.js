@@ -5209,6 +5209,46 @@ const CHAT_MIN_W = 260;
 const CHAT_MIN_H = 240;
 const CHAT_W_KEY = 'lf.test.chatw';
 const CHAT_H_KEY = 'lf.test.chath';
+
+/* ── 대화 로그 저장 (방마다 localStorage) ──
+ * 같은 방이면 방을 나갔다 다시 들어와도(새 창·새로고침·앱을 다시 열어도) 대화가 남아 있게
+ * 방 식별자별로 localStorage에 저장합니다. 최근 CHATLOG_MAX개만 남깁니다.
+ * 같은 브라우저에서 두 사람(방장·손님)이 각자 창을 열어도 서로의 로그가 섞이지 않게
+ * 신원별로 한 겹 더 나눕니다. 손님은 나갔다 들어오면 입장권 id가 새로 발급되므로,
+ * 이 기기에서 그 방에 처음 들어온 신원을 기억해 두고 저장 키로 씁니다. */
+const CHATLOG_MAX = 300;
+const CHATWHO_KEY = ch => 'lf.test.chatwho.' + ch;
+const chatLogWho = (ch, me) => {
+  if (!me) return 'anon';
+  if (ch.slice(0, 2) !== 'r-') return me; // 친구 1:1은 계정 id 그대로
+  const seen = store.get(CHATWHO_KEY(ch));
+  return typeof seen === 'string' && seen ? seen : me;
+};
+const chatLogKey = (ch, who) => 'lf.test.chatlog.' + ch + (who ? '.' + who : '');
+const chatLogClean = v => !Array.isArray(v) ? [] : v.filter(m => m && typeof m.text === 'string' && m.text.trim()).slice(-CHATLOG_MAX);
+const chatLogSave = (ch, who, list) => {
+  if (!ch) return;
+  try {
+    // 이 기기에서 그 방에 처음 들어온 신원을 기억 (손님은 다시 들어오면 id가 바뀜)
+    if (who && ch.slice(0, 2) === 'r-' && !store.get(CHATWHO_KEY(ch))) store.set(CHATWHO_KEY(ch), who);
+    store.set(chatLogKey(ch, who), (Array.isArray(list) ? list : []).slice(-CHATLOG_MAX));
+  } catch (e) {}
+};
+const chatLogLoad = (ch, who) => {
+  if (!ch) return [];
+  const saved = chatLogClean(store.get(chatLogKey(ch, who)));
+  if (saved.length) return saved;
+  // 이전 빌드에서 이 탭에만 남던 로그(sessionStorage)는 한 번 옮겨 옵니다
+  let old = [];
+  try {
+    old = chatLogClean(JSON.parse(sessionStorage.getItem('lf.test.chat.' + ch) || '[]'));
+    if (old.length) {
+      chatLogSave(ch, who, old);
+      sessionStorage.removeItem('lf.test.chat.' + ch);
+    }
+  } catch (e) {}
+  return old;
+};
 const chatDesk = () => {
   try {
     return window.matchMedia('(min-width: 720px)').matches;
@@ -5237,13 +5277,7 @@ function Main({
   const isHost = isRoom && conn.role === 'host';
   const channel = channelOf(me, conn);
   const boardKey = 'lf.v2.board.' + channel + '.' + me; // 내가 올린 고정 이모지·한 줄 (새로고침해도 유지)
-  /* 대화 로그 되살리기 — 이 탭에서 같은 채널로 쌓아 둔 말 (sessionStorage) */
-  useEffect(() => {
-    try {
-      const v = JSON.parse(sessionStorage.getItem('lf.test.chat.' + channel) || '[]');
-      if (Array.isArray(v) && v.length) setChatLog(v.slice(-200));
-    } catch (e) {}
-  }, [channel]);
+  const chatWho = chatLogWho(channel, me);
   const [prefs, setPrefsState] = useState(() => ({
     autoSim: true,
     cam: true,
@@ -5334,8 +5368,10 @@ function Main({
   const [draft, setDraft] = useState('');
   /* ── 대화 로그 (테스트 빌드 추가 기능) ──
    * 주고받은 말은 모두 chatLog에 쌓고, 얼굴 위에는 기존처럼 각자의 '마지막 말'만 띄웁니다.
-   * 대화창 버튼(도크 오른쪽 말풍선)으로 옆 패널(데스크톱) · 아래 시트(휴대폰)를 열고 닫습니다. */
-  const [chatLog, setChatLog] = useState([]);
+   * 대화창 버튼(도크 오른쪽 말풍선)으로 옆 패널(데스크톱) · 아래 시트(휴대폰)를 열고 닫습니다.
+   * 방에 들어오는 순간 그 방에 쌓아 둔 로그(localStorage)를 그대로 불러옵니다. */
+  const [chatLog, setChatLog] = useState(() => chatLogLoad(channel, chatWho));
+  const chatLogCh = useRef(channel); // 지금 화면의 로그가 어느 방 것인지
   const [chatOpen, setChatOpen] = useState(false);
   const [chatUnread, setChatUnread] = useState(0);
   const [chatDraft, setChatDraft] = useState('');
@@ -5343,6 +5379,14 @@ function Main({
   chatOpenRef.current = chatOpen;
   const chatEnd = useRef(null);
   const chatInput = useRef(null);
+  /* 방을 옮기면 그 방의 저장된 로그로 갈아 끼웁니다 (처음 들어올 때는 위 초기값이 이미 그 방의 로그) */
+  useEffect(() => {
+    if (chatLogCh.current === channel) return;
+    chatLogCh.current = channel;
+    setChatLog(chatLogLoad(channel, chatLogWho(channel, me)));
+    setChatUnread(0);
+    setChatDraft('');
+  }, [channel, me]);
   const pushChat = (from, text, at, mine) => {
     const t = String(text || '').trim();
     if (!t) return;
@@ -5353,11 +5397,9 @@ function Main({
         text: t,
         at: at || now(),
         mine: !!mine
-      }).slice(-200);
-      // 새로고침해도 이 탭의 대화가 남아 있게 (탭을 닫으면 사라짐)
-      try {
-        sessionStorage.setItem('lf.test.chat.' + channel, JSON.stringify(next));
-      } catch (e) {}
+      }).slice(-CHATLOG_MAX);
+      // 지금 화면의 방 로그만 저장합니다 (방을 막 옮긴 순간 다른 방 로그를 덮어쓰지 않게)
+      if (chatLogCh.current === channel) chatLogSave(channel, chatWho, next);
       return next;
     });
     if (!mine && !chatOpenRef.current) setChatUnread(n => n + 1);
