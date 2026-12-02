@@ -5219,6 +5219,13 @@ function Main({
   const isHost = isRoom && conn.role === 'host';
   const channel = channelOf(me, conn);
   const boardKey = 'lf.v2.board.' + channel + '.' + me; // 내가 올린 고정 이모지·한 줄 (새로고침해도 유지)
+  /* 대화 로그 되살리기 — 이 탭에서 같은 채널로 쌓아 둔 말 (sessionStorage) */
+  useEffect(() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem('lf.test.chat.' + channel) || '[]');
+      if (Array.isArray(v) && v.length) setChatLog(v.slice(-200));
+    } catch (e) {}
+  }, [channel]);
   const [prefs, setPrefsState] = useState(() => ({
     autoSim: true,
     cam: true,
@@ -5328,8 +5335,12 @@ function Main({
         text: t,
         at: at || now(),
         mine: !!mine
-      });
-      return next.length > 300 ? next.slice(next.length - 300) : next;
+      }).slice(-200);
+      // 새로고침해도 이 탭의 대화가 남아 있게 (탭을 닫으면 사라짐)
+      try {
+        sessionStorage.setItem('lf.test.chat.' + channel, JSON.stringify(next));
+      } catch (e) {}
+      return next;
     });
     if (!mine && !chatOpenRef.current) setChatUnread(n => n + 1);
   };
