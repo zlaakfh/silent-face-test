@@ -5420,6 +5420,11 @@ function Main({
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch (x) {}
+    try {
+      e.currentTarget.focus({
+        preventScroll: true
+      });
+    } catch (x) {}
     document.body.classList.add('chat-resizing');
     document.body.style.cursor = chatRzCursor(axis);
     e.preventDefault();
@@ -7347,8 +7352,10 @@ function Main({
     onDoubleClick: chatRzReset('h')
   }), /*#__PURE__*/React.createElement("div", {
     className: "chat-rz chat-rz-c",
-    "aria-hidden": "true",
+    role: "separator",
+    "aria-label": "대화창 크기 조절 (모서리)",
     title: "끌어서 너비·길이 함께 조절 (두 번 누르면 기본값)",
+    tabIndex: -1,
     onPointerDown: chatRzDown('c'),
     onPointerMove: chatRzMove,
     onPointerUp: chatRzUp,
