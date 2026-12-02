@@ -5201,6 +5201,24 @@ function GTile({
   }, "\xD7")));
 }
 
+/* ── 대화 패널 크기 조절 (랩탑·데스크톱) ──
+ * 오른쪽 대화 패널의 왼쪽 경계(너비)·아래 경계(높이)·왼쪽 아래 모서리(둘 다)를 끌어 크기를 바꿉니다.
+ * 고른 크기는 localStorage에 남겨 새로고침하거나 닫았다 열어도 유지하고,
+ * 창이 작아지면 저장값은 그대로 두고 화면에 보이는 크기만 뷰포트 안으로 줄입니다. */
+const CHAT_MIN_W = 260;
+const CHAT_MIN_H = 240;
+const CHAT_W_KEY = 'lf.test.chatw';
+const CHAT_H_KEY = 'lf.test.chath';
+const chatDesk = () => {
+  try {
+    return window.matchMedia('(min-width: 720px)').matches;
+  } catch (e) {
+    return (window.innerWidth || 0) >= 720;
+  }
+};
+const chatMaxW = () => Math.max(CHAT_MIN_W, Math.min(680, Math.floor((window.innerWidth || 1024) * 0.6)));
+const chatMaxH = () => Math.max(CHAT_MIN_H, Math.floor((window.innerHeight || 800) - 24));
+
 /* ════════════════════════════════════════════════════════════════
  * 10. 메인 화면 (표정 통화) — conn: { kind:'friend', peer } | { kind:'room', code, role:'host'|'guest', ticket, seat }
  *   · 2명(1:1)은 지금까지처럼 상대 큰 얼굴 + 내 구석 PiP
@@ -5350,6 +5368,126 @@ function Main({
     setComposing(false);
   };
   const closeChat = () => setChatOpen(false);
+  /* ── 대화 패널 크기 조절 (너비 --chatw · 높이 --chath) ── */
+  const chatPanelEl = useRef(null);
+  const chatDrag = useRef(null);
+  const chatSize = useRef({
+    w: 0,
+    h: 0
+  });
+  const chatSizeApply = () => {
+    const root = document.documentElement.style;
+    const w = chatSize.current.w,
+      h = chatSize.current.h;
+    if (w) root.setProperty('--chatw', Math.round(Math.min(w, chatMaxW())) + 'px');
+    if (h) root.setProperty('--chath', Math.round(Math.min(h, chatMaxH())) + 'px');
+  };
+  const chatSizeSave = () => {
+    if (chatSize.current.w) store.set(CHAT_W_KEY, Math.round(chatSize.current.w));
+    if (chatSize.current.h) store.set(CHAT_H_KEY, Math.round(chatSize.current.h));
+  };
+  useEffect(() => {
+    const w = Number(store.get(CHAT_W_KEY, 0)) || 0;
+    const h = Number(store.get(CHAT_H_KEY, 0)) || 0;
+    chatSize.current = {
+      w: w ? Math.max(CHAT_MIN_W, Math.min(chatMaxW(), w)) : 0,
+      h: h ? Math.max(CHAT_MIN_H, Math.min(chatMaxH(), h)) : 0
+    };
+    chatSizeApply();
+    const onWin = () => chatSizeApply();
+    window.addEventListener('resize', onWin);
+    window.addEventListener('orientationchange', onWin);
+    return () => {
+      window.removeEventListener('resize', onWin);
+      window.removeEventListener('orientationchange', onWin);
+      document.body.classList.remove('chat-resizing');
+      document.body.style.cursor = '';
+    };
+  }, []);
+  const chatRzCursor = axis => axis === 'h' ? 'row-resize' : axis === 'c' ? 'nesw-resize' : 'col-resize';
+  const chatRzDown = axis => e => {
+    if (!chatDesk() || !chatPanelEl.current) return;
+    if (e.button != null && e.button !== 0) return;
+    const r = chatPanelEl.current.getBoundingClientRect();
+    chatDrag.current = {
+      axis,
+      key: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      w: r.width,
+      h: r.height
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (x) {}
+    document.body.classList.add('chat-resizing');
+    document.body.style.cursor = chatRzCursor(axis);
+    e.preventDefault();
+  };
+  const chatRzMove = e => {
+    const d = chatDrag.current;
+    if (!d || d.key !== e.pointerId) return;
+    const root = document.documentElement.style;
+    if (d.axis !== 'h') {
+      const w = Math.max(CHAT_MIN_W, Math.min(chatMaxW(), d.w + (d.x - e.clientX)));
+      chatSize.current.w = w;
+      root.setProperty('--chatw', Math.round(w) + 'px');
+    }
+    if (d.axis !== 'w') {
+      const h = Math.max(CHAT_MIN_H, Math.min(chatMaxH(), d.h + (e.clientY - d.y)));
+      chatSize.current.h = h;
+      root.setProperty('--chath', Math.round(h) + 'px');
+    }
+  };
+  const chatRzUp = e => {
+    const d = chatDrag.current;
+    if (!d || d.key !== e.pointerId) return;
+    chatDrag.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch (x) {}
+    document.body.classList.remove('chat-resizing');
+    document.body.style.cursor = '';
+    chatSizeApply();
+    chatSizeSave();
+  };
+  const chatRzKey = axis => e => {
+    const step = e.shiftKey ? 48 : 16;
+    const root = document.documentElement.style;
+    const el = chatPanelEl.current;
+    let used = false;
+    if (axis !== 'h' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const cur = chatSize.current.w || (el ? el.getBoundingClientRect().width : 340);
+      const w = Math.max(CHAT_MIN_W, Math.min(chatMaxW(), cur + (e.key === 'ArrowLeft' ? step : -step)));
+      chatSize.current.w = w;
+      root.setProperty('--chatw', Math.round(w) + 'px');
+      used = true;
+    }
+    if (axis !== 'w' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      const cur = chatSize.current.h || (el ? el.getBoundingClientRect().height : 600);
+      const h = Math.max(CHAT_MIN_H, Math.min(chatMaxH(), cur + (e.key === 'ArrowDown' ? step : -step)));
+      chatSize.current.h = h;
+      root.setProperty('--chath', Math.round(h) + 'px');
+      used = true;
+    }
+    if (used) {
+      chatSizeSave();
+      e.preventDefault();
+    }
+  };
+  const chatRzReset = axis => () => {
+    const root = document.documentElement.style;
+    if (axis !== 'h') {
+      chatSize.current.w = 0;
+      store.del(CHAT_W_KEY);
+      root.removeProperty('--chatw');
+    }
+    if (axis !== 'w') {
+      chatSize.current.h = 0;
+      store.del(CHAT_H_KEY);
+      root.removeProperty('--chath');
+    }
+  };
   const [panel, setPanel] = useState(false);
   const [menu, setMenu] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -7179,8 +7317,44 @@ function Main({
   }), /*#__PURE__*/React.createElement("section", {
     className: "chatpanel",
     role: "dialog",
-    "aria-label": "대화 로그"
+    "aria-label": "대화 로그",
+    ref: chatPanelEl
   }, /*#__PURE__*/React.createElement("div", {
+    className: "chat-rz chat-rz-l",
+    role: "separator",
+    "aria-orientation": "vertical",
+    "aria-label": "대화창 너비 조절",
+    title: "끌어서 너비 조절 (두 번 누르면 기본값)",
+    tabIndex: 0,
+    onPointerDown: chatRzDown('w'),
+    onPointerMove: chatRzMove,
+    onPointerUp: chatRzUp,
+    onPointerCancel: chatRzUp,
+    onKeyDown: chatRzKey('w'),
+    onDoubleClick: chatRzReset('w')
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "chat-rz chat-rz-b",
+    role: "separator",
+    "aria-orientation": "horizontal",
+    "aria-label": "대화창 길이 조절",
+    title: "끌어서 길이 조절 (두 번 누르면 기본값)",
+    tabIndex: 0,
+    onPointerDown: chatRzDown('h'),
+    onPointerMove: chatRzMove,
+    onPointerUp: chatRzUp,
+    onPointerCancel: chatRzUp,
+    onKeyDown: chatRzKey('h'),
+    onDoubleClick: chatRzReset('h')
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "chat-rz chat-rz-c",
+    "aria-hidden": "true",
+    title: "끌어서 너비·길이 함께 조절 (두 번 누르면 기본값)",
+    onPointerDown: chatRzDown('c'),
+    onPointerMove: chatRzMove,
+    onPointerUp: chatRzUp,
+    onPointerCancel: chatRzUp,
+    onDoubleClick: chatRzReset('c')
+  }), /*#__PURE__*/React.createElement("div", {
     className: "grab chat-grab"
   }), /*#__PURE__*/React.createElement("div", {
     className: "chat-head"

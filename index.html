@@ -564,12 +564,35 @@ table.sim th { color: #555; font-weight: 500; }
 }
 .chatscrim { position: fixed; inset: 0; z-index: 24; background: rgba(0,0,0,.5); animation: appIn .2s ease both; }
 .chatpanel {
-  position: fixed; z-index: 25; right: 0; top: 0; bottom: 0; width: min(84vw, 340px);
+  position: fixed; z-index: 25; right: 0; top: 0; bottom: auto; height: var(--chath, 100%); width: var(--chatw, min(84vw, 340px));
   display: flex; flex-direction: column;
   background: rgba(9,9,9,.985); border-left: 1px solid #1f1f1f;
-  padding: calc(env(safe-area-inset-top) + 12px) 0 env(safe-area-inset-bottom);
+  padding: calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 14px);
   box-shadow: -18px 0 44px rgba(0,0,0,.6);
   animation: chatIn .24s cubic-bezier(.2,.8,.2,1) both;
+}
+/* 크기 조절 손잡이 — 데스크톱(랩탑)에서만 보임. 왼쪽 경계=너비, 아래 경계=길이, 왼쪽 아래 모서리=둘 다 */
+.chat-rz { display: none; position: absolute; z-index: 2; touch-action: none; }
+.chat-rz::after {
+  content: ""; position: absolute; border-radius: 2px; background: #4a4a4a;
+  opacity: 0; transition: opacity .15s ease;
+}
+.chat-rz:hover::after, .chat-rz:focus-visible::after, .chat-rz.on::after { opacity: 1; }
+.chat-rz:focus-visible { outline: none; }
+/* 끌고 있는 동안에는 글자 선택·커서가 따라오지 않게 */
+body.chat-resizing { -webkit-user-select: none; user-select: none; }
+body.chat-resizing .chat-rz::after { opacity: 1; }
+@media (min-width: 720px) {
+  .chat-rz { display: block; }
+  .chat-rz-l { left: 0; top: 0; bottom: 14px; width: 11px; transform: translateX(-5px); cursor: col-resize; }
+  .chat-rz-l::after { left: 4px; top: 30%; bottom: 30%; width: 3px; }
+  .chat-rz-b { left: 0; right: 0; bottom: 0; height: 14px; cursor: row-resize; }
+  .chat-rz-b::after { left: 50%; margin-left: -18px; bottom: 6px; width: 36px; height: 2px; }
+  .chat-rz-c { left: 0; bottom: 0; width: 18px; height: 18px; cursor: nesw-resize; z-index: 3; }
+  .chat-rz-c::after { left: 5px; bottom: 5px; width: 7px; height: 7px; border-radius: 50%; }
+}
+@media (max-width: 719px) {
+  .chat-rz { display: none !important; }
 }
 @keyframes chatIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
 @keyframes chatUp { from { opacity: .4; transform: translateY(28px); } to { opacity: 1; transform: none; } }
@@ -605,14 +628,14 @@ table.sim th { color: #555; font-weight: 500; }
 @media (pointer: fine) { .chat-x:hover { color: #d8d8d8; } .chat-send:not(:disabled):hover { background: #f6f6f6; } }
 /* 대화창이 열리면(넓은 화면) 얼굴·내 말풍선이 패널 옆으로 비켜나게 */
 @media (min-width: 720px) {
-  .app.call.chat-on { padding-right: calc(env(safe-area-inset-right) + min(84vw, 340px)); }
-  .app.call.chat-on .stage { --fs0: min(80vw, 58dvh, 460px, calc(100vw - 420px)); }
+  .app.call.chat-on { padding-right: calc(env(safe-area-inset-right) + var(--chatw, min(84vw, 340px))); }
+  .app.call.chat-on .stage { --fs0: min(80vw, 58dvh, 460px, calc(100vw - var(--chatw, 340px) - 80px)); }
   /* 절대 위치한 내 얼굴(PiP)·내 말풍선도 패널만큼 왼쪽으로 */
-  .app.call.chat-on .pip { right: calc(env(safe-area-inset-right) + var(--pipright) + min(84vw, 340px)); }
-  .app.call.chat-on .mynote { right: calc(env(safe-area-inset-right) + var(--pipright) + var(--pip) + 20px + min(84vw, 340px)); }
+  .app.call.chat-on .pip { right: calc(env(safe-area-inset-right) + var(--pipright) + var(--chatw, min(84vw, 340px))); }
+  .app.call.chat-on .mynote { right: calc(env(safe-area-inset-right) + var(--pipright) + var(--pip) + 20px + var(--chatw, min(84vw, 340px))); }
 }
 @media (min-width: 900px) {
-  .app.call.chat-on .stage { --fs0: min(52vw, 68dvh, 560px, calc(100vw - 440px)); }
+  .app.call.chat-on .stage { --fs0: min(52vw, 68dvh, 560px, calc(100vw - var(--chatw, 340px) - 100px)); }
 }
 @media (max-width: 719px) {
   .chatpanel {
@@ -657,7 +680,7 @@ table.sim th { color: #555; font-weight: 500; }
 <script src="vendor/react.js?v=347e3a8f"></script>
 <script src="vendor/react-dom.js?v=347e3a8f"></script>
 <script src="vendor/peerjs.min.js?v=347e3a8f"></script>
-<script src="app.js?v=347e3a8f-t5"></script>
+<script src="app.js?v=347e3a8f-t6"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
