@@ -2062,7 +2062,8 @@ class RelayTransport {
         ac: null
       }
     };
-    this.pub = 'e'; // 지금 보내는 길 (막히면 다음 길로)
+    // 테스트 빌드(정적 호스팅)에는 우리 도메인의 중계 함수(/rt, /api/relay)가 없어 404만 남습니다 → PubNub 직접 길만 씁니다
+    this.pub = window.__LF_LOCAL_API ? 'd' : 'e'; // 지금 보내는 길 (막히면 다음 길로)
     this.pubBad = {}; // 길별 마지막 실패 시각
     this.pathOk = {}; // 한 번이라도 응답한 길
     this.startedF = false; // 서버 함수 길을 깨웠는지
@@ -2094,12 +2095,12 @@ class RelayTransport {
     this.timer = setInterval(() => {
       this._flush();
     }, RELAY_FLUSH_MS);
-    this._loop('e');
+    if (!window.__LF_LOCAL_API) this._loop('e');
     this._loop('d');
     // 아직 아무 길도 안 열렸으면 15초마다 다시 (출발 때 잠깐 막힌 망도 스스로 풀리게)
     this.retryT = setInterval(() => {
       if (this.destroyed || this.ready) return;
-      this._loop('e');
+      if (!window.__LF_LOCAL_API) this._loop('e');
       this._loop('d');
     }, 15000);
     return true;
@@ -2107,7 +2108,7 @@ class RelayTransport {
 
   /* 같은 도메인 서버 함수 길 — 리라이트(/rt)까지 막힌 망의 마지막 길 */
   _startFunction() {
-    if (this.startedF || this.destroyed) return;
+    if (this.startedF || this.destroyed || window.__LF_LOCAL_API) return;
     this.startedF = true;
     this._loop('f');
   }
@@ -2308,7 +2309,7 @@ class RelayTransport {
    *  · 4초 안에 응답이 없으면 그 길은 '막힌 길'로 보고 다음 길로 — 한 요청이 멈춰서
    *    뒤따르는 인사·이모지까지 줄줄이 서는 일을 막습니다. */
   async _publish(box) {
-    const order = [this.pub].concat(['e', 'd', 'f'].filter(x => x !== this.pub));
+    const order = [this.pub].concat((window.__LF_LOCAL_API ? ['d'] : ['e', 'd', 'f']).filter(x => x !== this.pub));
     let lastErr = null;
     for (const p of order) {
       if (now() - (this.pubBad[p] || 0) < 8000 && p !== this.pub) continue; // 방금 실패한 길은 8초 건너뜀
