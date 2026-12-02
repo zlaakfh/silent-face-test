@@ -607,6 +607,9 @@ table.sim th { color: #555; font-weight: 500; }
 @media (min-width: 720px) {
   .app.call.chat-on { padding-right: calc(env(safe-area-inset-right) + min(84vw, 340px)); }
   .app.call.chat-on .stage { --fs0: min(80vw, 58dvh, 460px, calc(100vw - 420px)); }
+  /* 절대 위치한 내 얼굴(PiP)·내 말풍선도 패널만큼 왼쪽으로 */
+  .app.call.chat-on .pip { right: calc(env(safe-area-inset-right) + var(--pipright) + min(84vw, 340px)); }
+  .app.call.chat-on .mynote { right: calc(env(safe-area-inset-right) + var(--pipright) + var(--pip) + 20px + min(84vw, 340px)); }
 }
 @media (min-width: 900px) {
   .app.call.chat-on .stage { --fs0: min(52vw, 68dvh, 560px, calc(100vw - 440px)); }
@@ -654,7 +657,7 @@ table.sim th { color: #555; font-weight: 500; }
 <script src="vendor/react.js?v=347e3a8f"></script>
 <script src="vendor/react-dom.js?v=347e3a8f"></script>
 <script src="vendor/peerjs.min.js?v=347e3a8f"></script>
-<script src="app.js?v=347e3a8f-t2"></script>
+<script src="app.js?v=347e3a8f-t3"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
