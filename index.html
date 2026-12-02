@@ -603,6 +603,14 @@ table.sim th { color: #555; font-weight: 500; }
 .chat-send { flex: 0 0 auto; height: 42px; padding: 0 14px; border-radius: 12px; background: #ededed; color: #000; font-size: 13px; font-weight: 500; }
 .chat-send:disabled { background: #1a1a1a; color: #4a4a4a; }
 @media (pointer: fine) { .chat-x:hover { color: #d8d8d8; } .chat-send:not(:disabled):hover { background: #f6f6f6; } }
+/* 대화창이 열리면(넓은 화면) 얼굴·내 말풍선이 패널 옆으로 비켜나게 */
+@media (min-width: 720px) {
+  .app.call.chat-on { padding-right: calc(env(safe-area-inset-right) + min(84vw, 340px)); }
+  .app.call.chat-on .stage { --fs0: min(80vw, 58dvh, 460px, calc(100vw - 420px)); }
+}
+@media (min-width: 900px) {
+  .app.call.chat-on .stage { --fs0: min(52vw, 68dvh, 560px, calc(100vw - 440px)); }
+}
 @media (max-width: 719px) {
   .chatpanel {
     left: 0; right: 0; top: auto; bottom: 0; width: auto; height: min(64vh, 540px);

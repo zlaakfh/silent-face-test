@@ -7128,7 +7128,7 @@ function Main({
     className: "viewtag"
   }, "\uB0B4 \uD45C\uC815 \uBBF8\uB9AC\uBCF4\uAE30"))));
   return /*#__PURE__*/React.createElement("div", {
-    className: 'app call' + (isGroup ? ' group' : '')
+    className: 'app call' + (isGroup ? ' group' : '') + (chatOpen ? ' chat-on' : '')
   }, exitBtn, header, isGroup ? groupBody : soloBody, /*#__PURE__*/React.createElement("div", {
     className: "whisper",
     "aria-live": "polite"
@@ -7204,6 +7204,14 @@ function Main({
     autoComplete: "off",
     enterKeyHint: "send",
     onChange: e => setChatDraft(e.target.value),
+    onFocus: e => {
+      const el = e.target;
+      setTimeout(() => {
+        try {
+          el.scrollIntoView({ block: 'center' });
+        } catch (x) {}
+      }, 260);
+    },
     "aria-label": "메시지"
   }), /*#__PURE__*/React.createElement("button", {
     className: "chat-send",
