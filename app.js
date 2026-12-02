@@ -5214,23 +5214,24 @@ const CHAT_H_KEY = 'lf.test.chath';
  * 같은 방이면 방을 나갔다 다시 들어와도(새 창·새로고침·앱을 다시 열어도) 대화가 남아 있게
  * 방 식별자별로 localStorage에 저장합니다. 최근 CHATLOG_MAX개만 남깁니다.
  * 같은 브라우저에서 두 사람(방장·손님)이 각자 창을 열어도 서로의 로그가 섞이지 않게
- * 신원별로 한 겹 더 나눕니다. 손님은 나갔다 들어오면 입장권 id가 새로 발급되므로,
- * 이 기기에서 그 방에 처음 들어온 신원을 기억해 두고 저장 키로 씁니다. */
+ * 신원별로 한 겹 더 나눕니다. 손님은 나갔다 들어오면 입장권 id가 새로 발급되므로
+ * 계정 id 대신 이 브라우저의 손님 토큰을 씁니다(다시 들어와도 같은 키). */
 const CHATLOG_MAX = 300;
-const CHATWHO_KEY = ch => 'lf.test.chatwho.' + ch;
-const chatLogWho = (ch, me) => {
-  if (!me) return 'anon';
-  if (ch.slice(0, 2) !== 'r-') return me; // 친구 1:1은 계정 id 그대로
-  const seen = store.get(CHATWHO_KEY(ch));
-  return typeof seen === 'string' && seen ? seen : me;
+const CHATGUEST_KEY = 'lf.test.chatguest';
+const chatLogWho = (isAccount, me) => {
+  if (isAccount && me) return me;
+  let tok = store.get(CHATGUEST_KEY);
+  if (typeof tok !== 'string' || !tok) {
+    tok = 'g-' + rid(10);
+    store.set(CHATGUEST_KEY, tok);
+  }
+  return tok;
 };
 const chatLogKey = (ch, who) => 'lf.test.chatlog.' + ch + (who ? '.' + who : '');
 const chatLogClean = v => !Array.isArray(v) ? [] : v.filter(m => m && typeof m.text === 'string' && m.text.trim()).slice(-CHATLOG_MAX);
 const chatLogSave = (ch, who, list) => {
   if (!ch) return;
   try {
-    // 이 기기에서 그 방에 처음 들어온 신원을 기억 (손님은 다시 들어오면 id가 바뀜)
-    if (who && ch.slice(0, 2) === 'r-' && !store.get(CHATWHO_KEY(ch))) store.set(CHATWHO_KEY(ch), who);
     store.set(chatLogKey(ch, who), (Array.isArray(list) ? list : []).slice(-CHATLOG_MAX));
   } catch (e) {}
 };
@@ -5277,7 +5278,7 @@ function Main({
   const isHost = isRoom && conn.role === 'host';
   const channel = channelOf(me, conn);
   const boardKey = 'lf.v2.board.' + channel + '.' + me; // 내가 올린 고정 이모지·한 줄 (새로고침해도 유지)
-  const chatWho = chatLogWho(channel, me);
+  const chatWho = chatLogWho(isAccount, me);
   const [prefs, setPrefsState] = useState(() => ({
     autoSim: true,
     cam: true,
@@ -5383,10 +5384,10 @@ function Main({
   useEffect(() => {
     if (chatLogCh.current === channel) return;
     chatLogCh.current = channel;
-    setChatLog(chatLogLoad(channel, chatLogWho(channel, me)));
+    setChatLog(chatLogLoad(channel, chatLogWho(isAccount, me)));
     setChatUnread(0);
     setChatDraft('');
-  }, [channel, me]);
+  }, [channel, me, isAccount]);
   const pushChat = (from, text, at, mine) => {
     const t = String(text || '').trim();
     if (!t) return;
